@@ -612,30 +612,15 @@
     }
     btn.disabled = true;
     btn.textContent = "جاري الدخول…";
-    var warned = this.dataset.warned === code + "|" + name;
-    var go = function () {
-      login(name, code).then(function (res) {
-        btn.disabled = false;
-        btn.textContent = "ابدأ الدليل";
-        if (res.status !== "ok") {
-          if (state.name !== name) state = blankState();
-          state.name = name; state.code = code;
-        }
-        start();
-      });
-    };
-    if (warned) { go(); return; }
-    api({ action: "check", code: code }).then(function (r) {
-      if (r && r.status === "ok" && !r.inClass) {
-        btn.disabled = false;
-        btn.textContent = "ابدأ الدليل";
-        $("gate-form").dataset.warned = code + "|" + name;
-        $("gate-hint").textContent = "رمز الصف غير صحيح. تأكّد منه من معلمتك، أو اضغط «ابدأ الدليل» مرة ثانية للمتابعة.";
-        $("student-code").focus();
-        return;
+    login(name, code).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = "ابدأ الدليل";
+      if (res.status !== "ok") {
+        if (state.name !== name) state = blankState();
+        state.name = name; state.code = code;
       }
-      go();
-    }).catch(go);
+      start();
+    });
   });
 
   $("edit-name").addEventListener("click", function () {
