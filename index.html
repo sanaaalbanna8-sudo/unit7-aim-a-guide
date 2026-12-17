@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دليل حل واجب الهدف (أ) | الوحدة 7 تطوير تطبيقات الأجهزة المحمولة</title>
+  <meta name="description" content="دليل تفاعلي لحل واجب الهدف (أ) في الوحدة 7: دراسة تطبيقات الأجهزة المحمولة.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235b4bdb'/%3E%3Crect x='20' y='10' width='24' height='44' rx='6' fill='none' stroke='white' stroke-width='4'/%3E%3Ccircle cx='32' cy='46' r='3' fill='white'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <section class="gate" id="gate">
+    <form class="gate-card" id="gate-form" novalidate>
+      <div class="gate-phone" aria-hidden="true">
+        <div class="gate-notch"></div>
+        <div class="gate-grid" id="gate-grid"></div>
+      </div>
+      <div class="gate-text">
+        <p class="kicker"><span class="en">Unit 7 · Learning Aim A</span></p>
+        <h1>دليل حل واجب الهدف (أ)</h1>
+        <p class="gate-sub">الوحدة 7: تطوير تطبيقات الأجهزة المحمولة. دراسة تطبيقين على Android وiOS خطوة بخطوة.</p>
+        <label class="field">
+          <span>الاسم <em>*</em></span>
+          <input id="student-name" type="text" maxlength="80" autocomplete="name" placeholder="اكتب اسمك" required>
+        </label>
+        <label class="field">
+          <span>الشعبة</span>
+          <input id="student-class" type="text" maxlength="40" placeholder="اختياري">
+        </label>
+        <p class="hint" id="gate-hint" role="alert"></p>
+        <button class="primary big" type="submit">ابدأ الدليل</button>
+        <p class="gate-note">تقدّمك يُحفظ على هذا الجهاز وهذا المتصفح، وترجع لنفس المكان كل مرة.</p>
+      </div>
+    </form>
+  </section>
+
+  <div class="app" id="app">
+    <aside class="side" id="side" aria-label="مراحل الدليل">
+      <div class="side-head">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true"></span>
+          <div>
+            <small class="en">Unit 7 · Aim A</small>
+            <strong>دليل حل الواجب</strong>
+          </div>
+        </div>
+        <button class="close-side" id="close-side" type="button" aria-label="إغلاق القائمة">✕</button>
+      </div>
+      <p class="who">مرحبًا <b id="who"></b></p>
+      <div class="side-tools">
+        <button type="button" id="only-left">المتبقي فقط</button>
+        <button type="button" id="edit-name">تعديل الاسم</button>
+        <button type="button" id="reset">مسح التعليم</button>
+      </div>
+      <nav id="nav"></nav>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+      <header class="bar">
+        <button class="menu-btn" id="menu" type="button" aria-label="فتح المراحل">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="ring" id="ring" role="img" aria-label="نسبة الإنجاز">
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="ring-bg" cx="22" cy="22" r="19"></circle>
+            <circle class="ring-fg" id="ring-fg" cx="22" cy="22" r="19"></circle>
+          </svg>
+          <b id="pct">0%</b>
+        </div>
+        <div class="bar-text">
+          <strong id="done-line">أنجزت 0%</strong>
+          <span id="left-line">باقي 100%</span>
+        </div>
+        <div class="bar-meter" aria-hidden="true"><i id="meter"></i></div>
+      </header>
+
+      <div class="dock" id="dock"></div>
+
+      <article class="stage" id="stage"></article>
+
+      <div class="pager">
+        <button class="ghost" id="prev" type="button">→ السابق</button>
+        <span class="pager-pos" id="pos"></span>
+        <button class="primary" id="next" type="button">التالي ←</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="site-footer"><span>© 2026 <b>Sanaa Albanna</b>. All rights reserved.</span></footer>
+
+  <script src="js/guide.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
