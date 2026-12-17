@@ -523,3 +523,6 @@ body.ready .app { display: block; }
   .dock { display: flex; overflow-x: auto; gap: 8px; padding: 6px 2px 4px; scroll-snap-type: x mandatory; }
   .dock-app { flex: 0 0 96px; scroll-snap-align: start; }
 }
+.sync { margin: -6px 4px 12px; font-size: 12.5px; color: #a6a1d6; min-height: 1.2em; }
+.sync.ok { color: #69db7c; }
+.sync.warn { color: #ffd43b; }

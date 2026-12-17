@@ -29,9 +29,164 @@
         return s;
       }
     } catch (e) {}
-    return { name: "", klass: "", checks: {}, apps: { 1: "", 2: "" }, currentId: "", finished: false };
+    return blankState();
+  }
+  function blankState() {
+    return { name: "", code: "", key: "", klass: "", inClass: false, rev: 0, pending: { checks: {}, apps: false },
+      activeMs: 0, checks: {}, apps: { 1: "", 2: "" }, currentId: "", finished: false };
   }
   function save() { localStorage.setItem(STORE, JSON.stringify(state)); }
+
+  /* ---------- cloud (Google Sheet) ---------- */
+  var CFG = window.U7_CONFIG || {};
+  var syncTimer = 0, retryTimer = 0, syncing = false, again = false, anchor = 0;
+  function hasUrl() { return /^https:\/\/script\.google\.com\//.test(String(CFG.SCRIPT_URL || "").trim()); }
+  function deviceId() {
+    var id = localStorage.getItem("u7-device-id");
+    if (!id) {
+      id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem("u7-device-id", id);
+    }
+    return id;
+  }
+  function deviceInfo() {
+    var ua = navigator.userAgent || "";
+    var os = /iPad|Macintosh.*Mobile|Macintosh.*Touch/.test(ua) && "ontouchend" in document ? "iPad"
+      : /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? (/Mobile/.test(ua) ? "Android هاتف" : "Android لوحي")
+      : /CrOS/.test(ua) ? "Chromebook" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "جهاز آخر";
+    var br = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /OPR\//.test(ua) ? "Opera"
+      : /Firefox|FxiOS/.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "متصفح آخر";
+    return { id: deviceId(), label: os + " · " + br, screen: (screen.width || 0) + "×" + (screen.height || 0) };
+  }
+  function api(body) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, CFG.REQUEST_TIMEOUT || 20000);
+    return fetch(String(CFG.SCRIPT_URL).trim(), {
+      method: "POST", redirect: "follow", signal: ctrl ? ctrl.signal : undefined,
+      headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).finally(function () { clearTimeout(t); });
+  }
+  function hhmm() { var d = new Date(); return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); }
+  function setSync(kind, msg) {
+    var el = $("sync");
+    if (!el) return;
+    el.className = "sync " + (kind || "");
+    el.textContent = msg;
+  }
+  function flushActive() {
+    if (anchor && document.visibilityState === "visible") {
+      state.activeMs = (state.activeMs || 0) + (Date.now() - anchor);
+      anchor = Date.now();
+    }
+  }
+  function applyPending() {
+    Object.keys(state.pending.checks).forEach(function (k) {
+      if (state.pending.checks[k]) state.checks[k] = true; else delete state.checks[k];
+    });
+  }
+  function adopt(data, rev, keepPending) {
+    var localApps = state.apps;
+    state.checks = (data && data.checks) || {};
+    state.apps = (data && data.apps) || { 1: "", 2: "" };
+    state.activeMs = Math.max(state.activeMs || 0, (data && data.activeMs) || 0);
+    if (data && data.currentId) state.currentId = data.currentId;
+    state.rev = rev || 0;
+    if (keepPending) {
+      applyPending();
+      if (state.pending.apps) state.apps = localApps;
+    } else {
+      state.pending = { checks: {}, apps: false };
+    }
+  }
+  function hasPending() { return Object.keys(state.pending.checks).length > 0 || state.pending.apps; }
+  function queueSync(ms) {
+    if (!hasUrl() || !state.key) {
+      if (!hasUrl()) setSync("warn", "محفوظ على هذا الجهاز فقط");
+      return;
+    }
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(sync, ms == null ? 2500 : ms);
+  }
+  function sync() {
+    clearTimeout(syncTimer);
+    if (!hasUrl() || !state.key) return;
+    if (syncing) { again = true; return; }
+    syncing = true;
+    flushActive();
+    var sent = JSON.parse(JSON.stringify(state.pending));
+    var t = totals();
+    var s = stages[current] || stages[0];
+    if (hasPending()) setSync("", "جاري الحفظ…");
+    api({
+      action: "save", key: state.key, baseRev: state.rev, device: deviceInfo(),
+      data: { checks: state.checks, apps: state.apps, currentId: state.currentId, activeMs: state.activeMs },
+      pct: t.pct, done: t.done, total: t.all, stage: s ? s.title : ""
+    }).then(function (res) {
+      if (res.status === "ok") {
+        state.rev = res.rev;
+        Object.keys(sent.checks).forEach(function (k) {
+          if (state.pending.checks[k] === sent.checks[k]) delete state.pending.checks[k];
+        });
+        if (sent.apps) state.pending.apps = false;
+        save();
+        setSync("ok", "✓ تقدّمك محفوظ عند المعلمة " + hhmm());
+      } else if (res.status === "stale") {
+        adopt(res.data, res.rev, true);
+        save();
+        renderStage();
+        again = true;
+      } else if (res.status === "nokey") {
+        state.key = "";
+        save();
+        login(state.name, state.code, true);
+      } else {
+        throw new Error(res.message || res.status);
+      }
+    }).catch(function () {
+      save();
+      setSync("warn", "محفوظ على جهازك، رح ينرفع لما يرجع النت");
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(sync, 30000);
+    }).finally(function () {
+      syncing = false;
+      if (again) { again = false; queueSync(300); }
+    });
+  }
+  function login(name, code, quiet) {
+    if (!hasUrl()) return Promise.resolve({ status: "offline" });
+    if (!quiet) setSync("", "جاري الاتصال…");
+    return api({ action: "login", name: name, code: code, device: deviceInfo() }).then(function (res) {
+      if (res.status !== "ok") throw new Error(res.message || res.status);
+      var same = state.key === res.key;
+      var fresh = !state.key && state.name === name && Object.keys(state.checks).length && !res.data;
+      if (same) {
+        if (res.data) adopt(res.data, res.rev, true);
+        else { Object.keys(state.checks).forEach(function (k) { state.pending.checks[k] = true; }); state.pending.apps = true; }
+      } else if (fresh) {
+        Object.keys(state.checks).forEach(function (k) { state.pending.checks[k] = true; });
+        state.pending.apps = true;
+        state.rev = res.rev || 0;
+      } else {
+        state = blankState();
+        if (res.data) adopt(res.data, res.rev, false);
+        state.rev = res.rev || 0;
+      }
+      state.name = name;
+      state.code = code;
+      state.key = res.key;
+      state.klass = res.klass || "";
+      state.inClass = !!res.inClass;
+      save();
+      setSync("ok", "✓ متصل بجدول المعلمة");
+      queueSync(hasPending() ? 200 : 1500);
+      return res;
+    }).catch(function () {
+      setSync("warn", "ما في اتصال. تقدّمك محفوظ على جهازك");
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(function () { if (!state.key) login(state.name, state.code, true).then(function (r) { if (r && r.status === "ok") renderStage(); }); }, 30000);
+      return { status: "offline" };
+    });
+  }
 
   function groupOf(key) { return groups.filter(function (g) { return g.key === key; })[0] || {}; }
   function svg(name) {
@@ -283,6 +438,8 @@
       cb.addEventListener("change", function () {
         state.checks[key] = cb.checked;
         if (!cb.checked) delete state.checks[key];
+        state.pending.checks[key] = cb.checked;
+        queueSync();
         el.classList.toggle("is-done", cb.checked);
         save();
         paint();
@@ -311,7 +468,7 @@
   function renderStage() {
     var s = stages[current];
     var g = groupOf(s.g);
-    state.currentId = s.id;
+    if (state.currentId !== s.id) { state.currentId = s.id; queueSync(4000); }
     save();
     stageEl.innerHTML = "";
     stageEl.style.setProperty("--c", g.color);
@@ -343,7 +500,9 @@
       inp.value = state.apps[s.appField] || "";
       inp.addEventListener("input", function () {
         state.apps[s.appField] = inp.value;
+        state.pending.apps = true;
         save();
+        queueSync(3000);
         paint();
         head.querySelector(".sh-group").textContent = groupLabel(g) + " · " + pos + " من " + inGroup.length;
       });
@@ -422,12 +581,11 @@
     });
   }
 
-  function start(name, klass) {
-    state.name = name;
-    state.klass = klass;
+  function start() {
     save();
     document.body.classList.add("ready");
-    $("who").textContent = name + (klass ? " · " + klass : "");
+    $("who").textContent = state.name + (state.klass ? " · " + state.klass : "");
+    anchor = Date.now();
     renderNav();
     var fromHash = stages.findIndex(function (s) { return "#" + s.id === location.hash; });
     var found = fromHash >= 0 ? fromHash : stages.findIndex(function (s) { return s.id === state.currentId; });
@@ -443,13 +601,46 @@
       $("student-name").focus();
       return;
     }
+    var code = $("student-code").value.trim();
+    var btn = this.querySelector("button[type=submit]");
     $("gate-hint").textContent = "";
-    start(name, $("student-class").value.trim());
+    if (!hasUrl()) {
+      if (state.name !== name) { state = blankState(); }
+      state.name = name; state.code = code;
+      start();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "جاري الدخول…";
+    var warned = this.dataset.warned === code + "|" + name;
+    var go = function () {
+      login(name, code).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = "ابدأ الدليل";
+        if (res.status !== "ok") {
+          if (state.name !== name) state = blankState();
+          state.name = name; state.code = code;
+        }
+        start();
+      });
+    };
+    if (warned) { go(); return; }
+    api({ action: "check", code: code }).then(function (r) {
+      if (r && r.status === "ok" && !r.inClass) {
+        btn.disabled = false;
+        btn.textContent = "ابدأ الدليل";
+        $("gate-form").dataset.warned = code + "|" + name;
+        $("gate-hint").textContent = "رمز الصف غير صحيح. تأكّد منه من معلمتك، أو اضغط «ابدأ الدليل» مرة ثانية للمتابعة.";
+        $("student-code").focus();
+        return;
+      }
+      go();
+    }).catch(go);
   });
 
   $("edit-name").addEventListener("click", function () {
     $("student-name").value = state.name || "";
-    $("student-class").value = state.klass || "";
+    $("student-code").value = state.code || "";
     document.body.classList.remove("ready");
     closeSide();
     $("student-name").focus();
@@ -462,7 +653,9 @@
   });
   $("reset").addEventListener("click", function () {
     if (!window.confirm("بدك تمسح كل التعليمات وترجع من الأول؟ الاسم وأسماء التطبيقين بضلّوا.")) return;
+    Object.keys(state.checks).forEach(function (k) { state.pending.checks[k] = false; });
     state.checks = {};
+    queueSync(500);
     state.finished = false;
     finishShown = false;
     save();
@@ -481,9 +674,36 @@
   });
 
   gateArt();
+  document.addEventListener("visibilitychange", function () {
+    if (!document.body.classList.contains("ready")) return;
+    if (document.visibilityState === "hidden") {
+      flushActive();
+      anchor = 0;
+      save();
+      if (hasUrl() && state.key && navigator.sendBeacon) {
+        var t = totals(), s = stages[current];
+        navigator.sendBeacon(String(CFG.SCRIPT_URL).trim(), new Blob([JSON.stringify({
+          action: "save", key: state.key, baseRev: state.rev, device: deviceInfo(),
+          data: { checks: state.checks, apps: state.apps, currentId: state.currentId, activeMs: state.activeMs },
+          pct: t.pct, done: t.done, total: t.all, stage: s ? s.title : ""
+        })], { type: "text/plain;charset=utf-8" }));
+      }
+    } else {
+      anchor = Date.now();
+    }
+  });
+  setInterval(function () {
+    if (document.body.classList.contains("ready") && document.visibilityState === "visible") queueSync(0);
+  }, CFG.HEARTBEAT_MS || 90000);
+
+  if (!state.pending) state.pending = { checks: {}, apps: false };
   if (state.name) {
     $("student-name").value = state.name;
-    $("student-class").value = state.klass || "";
-    start(state.name, state.klass || "");
+    $("student-code").value = state.code || "";
+    start();
+    if (hasUrl()) login(state.name, state.code || "", true).then(function (r) {
+      if (r && r.status === "ok") { $("who").textContent = state.name + (state.klass ? " · " + state.klass : ""); renderStage(); }
+    });
+    else setSync("warn", "محفوظ على هذا الجهاز فقط");
   }
 })();
