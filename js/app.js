@@ -304,26 +304,56 @@
       return '<span lang="EN-US" style="font-family:\'Times New Roman\',serif;font-size:12pt">' + m + "</span>";
     });
   }
+  function appName(n) {
+    var v = (state.apps[n] || "").trim();
+    return v || (n === 1 ? "التطبيق الأول" : "التطبيق الثاني");
+  }
+  function fillTokens(x) {
+    return String(x).replace("{app1}", appName(1)).replace("{app2}", appName(2));
+  }
+  /* the empty table that goes into the student's report */
+  function reportSpec(b, stage) {
+    if (!b.rep) return { cap: "", h: b.h, r: b.r, side: false };
+    var cap = b.cap;
+    var g = groupOf(stage.g);
+    if (g.app) cap += " – " + appName(g.app);
+    var h = b.rep.h.map(fillTokens);
+    var r = b.rep.r.map(function (row) {
+      var out = [fillTokens(row[0] || "")];
+      for (var i = 1; i < h.length; i++) out.push("");
+      return out;
+    });
+    return { cap: cap, h: h, r: r, side: true, blank: true };
+  }
   function tableHtml(b) {
     var cell = "border:1px solid #000;padding:4pt 6pt;vertical-align:top;text-align:right;font-family:'Simplified Arabic',serif;font-size:12pt;";
     var h = "";
-    if (b.tpl && b.cap) {
+    if (b.cap) {
       h += '<p dir="rtl" style="text-align:right;font-family:\'Simplified Arabic\',serif;font-size:12pt;font-weight:bold;margin:0 0 4pt">' + latinWrap(b.cap) + "</p>";
     }
-    h += '<table dir="rtl" style="border-collapse:collapse;width:100%;direction:rtl">';
-    h += "<tr>" + b.h.map(function (c) {
-      return '<th style="' + cell + 'background:#E7E3FA;font-weight:bold">' + latinWrap(c) + "</th>";
+    var n = b.h.length;
+    var first = n === 2 ? 30 : n === 3 ? 28 : 22;
+    var widths = b.h.map(function (_, i) { return i === 0 ? first : (100 - first) / (n - 1); });
+    h += '<table dir="rtl" style="border-collapse:collapse;width:100%;direction:rtl;table-layout:fixed">';
+    h += "<colgroup>" + widths.map(function (w) { return '<col style="width:' + w.toFixed(1) + '%">'; }).join("") + "</colgroup>";
+    h += "<tr>" + b.h.map(function (c, i) {
+      return '<th width="' + Math.round(widths[i]) + '%" style="' + cell + 'width:' + widths[i].toFixed(1) + '%;background:#E7E3FA;font-weight:bold">' + latinWrap(c) + "</th>";
     }).join("") + "</tr>";
     b.r.forEach(function (row) {
-      h += "<tr>" + row.map(function (c) { return '<td style="' + cell + '">' + latinWrap(c) + "</td>"; }).join("") + "</tr>";
+      h += "<tr>" + row.map(function (c, ci) {
+        var side = b.side && ci === 0 && c;
+        var st = cell + (b.blank ? "height:42pt;" : "") + (side ? "background:#F3F1FC;font-weight:bold;" : "");
+        return '<td style="' + st + '">' + (c ? latinWrap(c) : "&nbsp;") + "</td>";
+      }).join("") + "</tr>";
     });
     return '<div dir="rtl">' + h + "</table></div>";
   }
   function tableText(b) {
     return [b.h].concat(b.r).map(function (r) { return r.join("\t"); }).join("\n");
   }
-  function copyTable(b, btn) {
-    var html = tableHtml(b), text = tableText(b);
+  function copyTable(b, btn, stage) {
+    var spec = reportSpec(b, stage);
+    var html = tableHtml(spec), text = tableText(spec);
     function ok() { flash(btn); toast("نُسخ الجدول. الصقه في تقريرك (Ctrl + V)."); }
     function fallback() {
       var box = document.createElement("div");
@@ -396,7 +426,8 @@
       btn.type = "button";
       btn.className = "copy-btn";
       btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span class="lbl">نسخ الجدول</span>';
-      btn.addEventListener("click", function () { copyTable(b, btn); });
+      if (b.rep) btn.querySelector(".lbl").textContent = "نسخ الجدول لتقريري";
+      btn.addEventListener("click", function () { copyTable(b, btn, stage); });
       head.appendChild(btn);
       el.appendChild(head);
       var wrap = document.createElement("div");
@@ -422,6 +453,23 @@
       t.appendChild(tbody);
       wrap.appendChild(t);
       el.appendChild(wrap);
+      if (b.rep) {
+        var det = document.createElement("details");
+        det.className = "rep-preview";
+        var sum = document.createElement("summary");
+        sum.textContent = "شوف شكل الجدول اللي بينلصق بتقريرك (عناوين صحيحة وخلايا فاضية)";
+        det.appendChild(sum);
+        det.addEventListener("toggle", function () {
+          if (!det.open) return;
+          var old = det.querySelector(".rep-box");
+          if (old) old.remove();
+          var box = document.createElement("div");
+          box.className = "rep-box";
+          box.innerHTML = tableHtml(reportSpec(b, stage));
+          det.appendChild(box);
+        });
+        el.appendChild(det);
+      }
     } else if (b.t === "do") {
       var key = stage.id + ":" + i;
       el = document.createElement("label");
